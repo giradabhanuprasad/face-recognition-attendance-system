@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="text-center">Face Recognition Attendance System</h3>
+                </div>
+                <div class="card-body">
+                    <div class="text-center mb-4">
+                        <div id="camera-container" class="mb-3">
+                            <video id="video" width="640" height="480" autoplay></video>
+                        </div>
+                        <button id="capture-btn" class="btn btn-primary">Mark Attendance</button>
+                    </div>
+                    <div id="result" class="alert" style="display: none;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const video = document.getElementById('video');
+    const captureBtn = document.getElementById('capture-btn');
+    const resultDiv = document.getElementById('result');
+    let stream = null;
+
+    // Initialize webcam
+    async function initCamera() {
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true });
+            video.srcObject = stream;
+        } catch (err) {
+            console.error('Error accessing webcam:', err);
+            resultDiv.textContent = 'Error accessing webcam. Please ensure camera permissions are granted.';
+            resultDiv.className = 'alert alert-danger';
+            resultDiv.style.display = 'block';
+        }
+    }
+
+    // Capture image and send for verification
+    async function captureAndVerify() {
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        
+        const image = canvas.toDataURL('image/jpeg');
+        
+        try {
+            const response = await fetch('/api/face/verify', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': '{{ csrf_token() }}'
+                },
+                body: JSON.stringify({ image: image })
+            });
+            
+            const data = await response.json();
+            
+            resultDiv.style.display = 'block';
+            if (data.success) {
+                resultDiv.className = 'alert alert-success';
+                resultDiv.textContent = `${data.message} - ${data.employee_name}`;
+            } else {
+                resultDiv.className = 'alert alert-danger';
+                resultDiv.textContent = data.message;
+            }
+        } catch (err) {
+            console.error('Error:', err);
+            resultDiv.className = 'alert alert-danger';
+            resultDiv.textContent = 'Error processing attendance. Please try again.';
+            resultDiv.style.display = 'block';
+        }
+    }
+
+    // Event listeners
+    captureBtn.addEventListener('click', captureAndVerify);
+
+    // Initialize camera when page loads
+    initCamera();
+});
+</script>
+{% endblock %} 

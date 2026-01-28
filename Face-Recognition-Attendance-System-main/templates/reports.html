@@ -1,0 +1,256 @@
+{% extends "base.html" %}
+
+{% block title %}Attendance Reports - Attendance System{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.4/css/dataTables.bootstrap5.min.css">
+<style>
+    .filter-card {
+        margin-bottom: 20px;
+    }
+    .chart-container {
+        height: 300px;
+        margin-bottom: 20px;
+    }
+    .export-buttons {
+        margin-bottom: 20px;
+    }
+    .table th, .table td {
+        vertical-align: middle;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container">
+    <h2 class="mb-4">Attendance Reports</h2>
+    
+    <!-- Filters -->
+    <div class="card filter-card">
+        <div class="card-body">
+            <form id="filterForm" method="GET" action="{{ url_for('reports') }}" class="row g-3">
+                <div class="col-md-3">
+                    <label for="startDate" class="form-label">Start Date</label>
+                    <input type="date" class="form-control" id="startDate" name="start_date" value="{{ start_date }}">
+                </div>
+                <div class="col-md-3">
+                    <label for="endDate" class="form-label">End Date</label>
+                    <input type="date" class="form-control" id="endDate" name="end_date" value="{{ end_date }}">
+                </div>
+                <div class="col-md-3">
+                    <label for="department" class="form-label">Department</label>
+                    <select class="form-select" id="department" name="department">
+                        <option value="">All Departments</option>
+                        {% for dept in departments %}
+                        <option value="{{ dept }}" {% if selected_department == dept %}selected{% endif %}>
+                            {{ dept }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label"> </label>
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary">Apply Filters</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <!-- Export Buttons -->
+    <div class="export-buttons">
+        <button class="btn btn-success" onclick="exportToCSV()">Export to CSV</button>
+    </div>
+    
+    <!-- Summary Cards -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card bg-primary text-white">
+                <div class="card-body">
+                    <h5 class="card-title">Total Attendance</h5>
+                    <h2 class="card-text">{{ summary.total_attendance|default(0) }}</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-success text-white">
+                <div class="card-body">
+                    <h5 class="card-title">Present</h5>
+                    <h2 class="card-text">{{ summary.present_count|default(0) }}</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-warning text-white">
+                <div class="card-body">
+                    <h5 class="card-title">Late</h5>
+                    <h2 class="card-text">{{ summary.late_count|default(0) }}</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card bg-info text-white">
+                <div class="card-body">
+                    <h5 class="card-title">Average Hours</h5>
+                    <h2 class="card-text">{{ summary.avg_hours|default(0)|round(2) }}</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Department Statistics -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5>Department-wise Statistics</h5>
+                </div>
+                <div class="card-body">
+                    <table class="table table-striped">
+                        <thead>
+                            <tr>
+                                <th>Department</th>
+                                <th>Total</th>
+                                <th>Present</th>
+                                <th>Late</th>
+                                <th>Absent</th>
+                                <th>Attendance Rate</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for dept in department_stats %}
+                            <tr>
+                                <td>{{ dept.name }}</td>
+                                <td>{{ dept.total|default(0) }}</td>
+                                <td>{{ dept.present|default(0) }}</td>
+                                <td>{{ dept.late|default(0) }}</td>
+                                <td>{{ dept.absent|default(0) }}</td>
+                                <td>{{ dept.attendance_rate|default(0)|round(2) }}%</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Detailed Report Table -->
+    <div class="card">
+        <div class="card-header">
+            <h5>Detailed Attendance Report</h5>
+        </div>
+        <div class="card-body">
+            <table id="reportTable" class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Employee</th>
+                        <th>Department</th>
+                        <th>Time In</th>
+                        <th>Time Out</th>
+                        <th>Hours Worked</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for record in attendance_records %}
+                    <tr>
+                        <td>{{ record.timestamp.strftime('%Y-%m-%d') }}</td>
+                        <td>{{ record.user.name }}</td>
+                        <td>{{ record.user.department or 'N/A' }}</td>
+                        <td>{{ record.time_in.strftime('%H:%M:%S') if record.time_in else '-' }}</td>
+                        <td>{{ record.time_out.strftime('%H:%M:%S') if record.time_out else '-' }}</td>
+                        <td>{{ record.calculate_hours_worked()|round(2) if record.time_out else '-' }}</td>
+                        <td>
+                            <span class="badge bg-{{ 'success' if record.status == 'present' else 'warning' if record.status == 'late' else 'danger' }}">
+                                {{ record.status }}
+                            </span>
+                        </td>
+                        <td>
+                            <button class="btn btn-sm btn-info" onclick="viewDetails({{ record.id }})">View</button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- View Details Modal -->
+<div class="modal fade" id="detailsModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Attendance Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="detailsContent"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.datatables.net/1.13.4/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.4/js/dataTables.bootstrap5.min.js"></script>
+<script>
+    // Initialize DataTable
+    $(document).ready(function() {
+        $('#reportTable').DataTable({
+            order: [[0, 'desc']],
+            pageLength: 10
+        });
+    });
+    
+    // View Details Function
+    function viewDetails(recordId) {
+        fetch(`/api/attendance/details/${recordId}`)
+            .then(response => response.json())
+            .then(data => {
+                const content = `
+                    <p><strong>Employee:</strong> ${data.employee_name}</p>
+                    <p><strong>Date:</strong> ${data.time_in ? data.time_in.split(' ')[0] : 'N/A'}</p>
+                    <p><strong>Time In:</strong> ${data.time_in ? data.time_in.split(' ')[1] : '-'}</p>
+                    <p><strong>Time Out:</strong> ${data.time_out ? data.time_out.split(' ')[1] : '-'}</p>
+                    <p><strong>Hours Worked:</strong> ${data.hours_worked || '-'}</p>
+                    <p><strong>Status:</strong> ${data.status}</p>
+                `;
+                document.getElementById('detailsContent').innerHTML = content;
+                new bootstrap.Modal(document.getElementById('detailsModal')).show();
+            })
+            .catch(err => {
+                console.error('Error fetching details:', err);
+                alert('Error loading attendance details.');
+            });
+    }
+    
+    // Export to CSV Function
+    function exportToCSV() {
+        const formData = new FormData(document.getElementById('filterForm'));
+        const queryString = new URLSearchParams(formData).toString();
+        
+        // Create a form to submit with CSRF token
+        const form = document.createElement('form');
+        form.method = 'GET';
+        form.action = `/admin/reports/export?${queryString}`;
+        
+        // Add CSRF token
+        const csrfInput = document.createElement('input');
+        csrfInput.type = 'hidden';
+        csrfInput.name = 'csrf_token';
+        csrfInput.value = '{{ csrf_token() }}';
+        form.appendChild(csrfInput);
+        
+        // Add to document and submit
+        document.body.appendChild(form);
+        form.submit();
+        document.body.removeChild(form);
+    }
+</script>
+{% endblock %}

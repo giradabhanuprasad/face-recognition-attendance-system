@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+
+{% block title %}Add Employee - Attendance System{% endblock %}
+
+{% block extra_css %}
+<style>
+    .webcam-container {
+        position: relative;
+        width: 640px;
+        height: 480px;
+        margin: 0 auto;
+        background-color: #f8f9fa;
+        border-radius: 8px;
+        overflow: hidden;
+    }
+    #video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        border: 2px solid #ddd;
+        border-radius: 8px;
+    }
+    #canvas {
+        display: none;
+    }
+    .face-overlay {
+        position: absolute;
+        border: 2px solid #00ff00;
+        display: none;
+    }
+    .form-container {
+        max-width: 800px;
+        margin: 0 auto;
+    }
+    .form-label {
+        font-weight: 500;
+    }
+    .btn-disabled {
+        cursor: not-allowed;
+    }
+    .camera-controls {
+        margin-top: 1rem;
+        text-align: center;
+    }
+    .camera-controls button {
+        margin: 0 0.5rem;
+    }
+    .status-message {
+        margin-top: 1rem;
+        text-align: center;
+        font-weight: 500;
+    }
+    .status-message.error {
+        color: #dc3545;
+    }
+    .status-message.success {
+        color: #198754;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+    <h2 class="mb-4 text-center">Add New Employee</h2>
+    
+    <div class="form-container">
+        <div class="card">
+            <div class="card-body">
+                <form id="addEmployeeForm" method="POST" action="{{ url_for('add_employee') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="mb-3">
+                        <label for="name" class="form-label">Name</label>
+                        <input type="text" class="form-control" id="name" name="name" required placeholder="Enter employee name">
+                    </div>
+                    <div class="mb-3">
+                        <label for="email" class="form-label">Email</label>
+                        <input type="email" class="form-control" id="email" name="email" required placeholder="Enter employee email">
+                    </div>
+                    <div class="mb-3">
+                        <label for="password" class="form-label">Password</label>
+                        <input type="password" class="form-control" id="password" name="password" required placeholder="Enter password">
+                    </div>
+                    <div class="mb-3">
+                        <label for="department" class="form-label">Department</label>
+                        <input type="text" class="form-control" id="department" name="department" placeholder="Enter department (optional)">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Face Registration (Required)</label>
+                        <div class="webcam-container">
+                            <video id="video" autoplay playsinline></video>
+                            <canvas id="canvas"></canvas>
+                            <div class="face-overlay" id="faceOverlay"></div>
+                        </div>
+                        <div class="camera-controls">
+                            <button type="button" class="btn btn-secondary" id="captureFaceBtn">Capture Face</button>
+                            <button type="button" class="btn btn-outline-secondary" id="retryBtn" style="display: none;">Retry</button>
+                        </div>
+                        <div class="status-message" id="statusMessage"></div>
+                        <input type="hidden" id="image" name="image" required>
+                    </div>
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary" id="submitBtn" disabled>Add Employee</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let video = document.getElementById('video');
+    let canvas = document.getElementById('canvas');
+    let faceOverlay = document.getElementById('faceOverlay');
+    let captureFaceBtn = document.getElementById('captureFaceBtn');
+    let retryBtn = document.getElementById('retryBtn');
+    let imageInput = document.getElementById('image');
+    let submitBtn = document.getElementById('submitBtn');
+    let form = document.getElementById('addEmployeeForm');
+    let statusMessage = document.getElementById('statusMessage');
+    let stream = null;
+
+    // Access webcam
+    async function setupWebcam() {
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ 
+                video: {
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 },
+                    facingMode: "user"
+                } 
+            });
+            video.srcObject = stream;
+            statusMessage.textContent = "Camera initialized. Please position your face in the center.";
+            statusMessage.className = "status-message success";
+        } catch (err) {
+            console.error('Error accessing webcam:', err);
+            statusMessage.textContent = "Error accessing webcam. Please grant camera permissions and reload the page.";
+            statusMessage.className = "status-message error";
+            submitBtn.disabled = true;
+        }
+    }
+
+    // Stop webcam
+    function stopWebcam() {
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+            stream = null;
+        }
+    }
+
+    // Capture face
+    async function captureFace() {
+        captureFaceBtn.disabled = true;
+        statusMessage.textContent = "Processing face capture...";
+        statusMessage.className = "status-message";
+
+        try {
+            const context = canvas.getContext('2d');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            context.drawImage(video, 0, 0);
+
+            // Convert to high-quality JPEG
+            const imageData = canvas.toDataURL('image/jpeg', 0.95);
+            imageInput.value = imageData;
+
+            // Visual feedback
+            captureFaceBtn.textContent = 'Face Captured';
+            captureFaceBtn.classList.remove('btn-secondary');
+            captureFaceBtn.classList.add('btn-success');
+            statusMessage.textContent = "Face captured successfully!";
+            statusMessage.className = "status-message success";
+
+            // Enable submit button
+            submitBtn.disabled = false;
+            submitBtn.classList.remove('btn-disabled');
+
+            // Show retry button
+            retryBtn.style.display = 'inline-block';
+
+            setTimeout(() => {
+                captureFaceBtn.textContent = 'Capture Face Again';
+                captureFaceBtn.classList.remove('btn-success');
+                captureFaceBtn.classList.add('btn-secondary');
+                captureFaceBtn.disabled = false;
+            }, 2000);
+        } catch (err) {
+            console.error('Error capturing face:', err);
+            statusMessage.textContent = "Error capturing face. Please try again.";
+            statusMessage.className = "status-message error";
+            captureFaceBtn.disabled = false;
+        }
+    }
+
+    // Retry capture
+    function retryCapture() {
+        imageInput.value = '';
+        submitBtn.disabled = true;
+        submitBtn.classList.add('btn-disabled');
+        captureFaceBtn.textContent = 'Capture Face';
+        captureFaceBtn.classList.remove('btn-success');
+        captureFaceBtn.classList.add('btn-secondary');
+        retryBtn.style.display = 'none';
+        statusMessage.textContent = "Please position your face in the center and try again.";
+        statusMessage.className = "status-message";
+    }
+
+    // Validate form submission
+    form.addEventListener('submit', function(event) {
+        if (!imageInput.value) {
+            event.preventDefault();
+            statusMessage.textContent = "Face registration is required. Please capture a face image.";
+            statusMessage.className = "status-message error";
+        }
+    });
+
+    // Event listeners
+    captureFaceBtn.addEventListener('click', captureFace);
+    retryBtn.addEventListener('click', retryCapture);
+
+    // Cleanup on page unload
+    window.addEventListener('beforeunload', stopWebcam);
+
+    // Initialize
+    setupWebcam();
+</script>
+{% endblock %}
