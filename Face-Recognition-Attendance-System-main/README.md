@@ -331,7 +331,7 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 
 ## 👨‍💻 Author
 
-Created by Jagadeesh Lenka- A modern attendance management solution with face recognition technology.
+Created by Girada Bhanuprasad- A modern attendance management solution with face recognition technology.
 
 ## 🙏 Acknowledgments
 
